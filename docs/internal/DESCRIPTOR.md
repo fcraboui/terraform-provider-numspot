@@ -172,12 +172,14 @@ cannot derive — so the committed `*_spec.json` stays reproducible. Paths are
 dotted snake_case (segments descend nested objects); an `items.`-prefixed path
 targets the datasource leaf.
 
+<<<<<<< HEAD
+
 | Field                    | Type     | Meaning                                                                                                                                                                                                    |
 | ------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `requires_replace`       | []string | Top-level attributes that force replacement (sugar for a `plan_modifiers` `requires_replace`).                                                                                                             |
 | `plan_modifiers[]`       | list     | `path` + `kind` (`requires_replace`, `requires_replace_if_configured`, `use_state_for_unknown`, `requires_replace_if`); the predicate form adds `func` + `description`/`description_markdown`.             |
 | `validators[]`           | list     | Non-OAS validators: `path`, `schema_definition` (full Go expr), `imports`. Do **not** list OAS-derived validators.                                                                                         |
-| `defaults[]`             | list     | Non-OAS static defaults: `path`, `static` (typed against the attribute).                                                                                                                                   |
+| `defaults[]`             | list     | Non-OAS defaults: `path` plus either `static` (typed against the attribute) or, for sets, `schema_definition` (full Go expr) + `imports`.                                                                  |
 | `clear_defaults`         | []string | Inverse of `defaults`: drop the OAS-emitted default on these paths.                                                                                                                                        |
 | `clear_validators`       | []string | Drop all validators on these paths.                                                                                                                                                                        |
 | `descriptions[]`         | list     | Override an OAS-derived attribute's `description` (`path` + `value`) — the only place to reword an OAS attribute reproducibly.                                                                             |
@@ -185,6 +187,22 @@ targets the datasource leaf.
 | `optionality[]`          | list     | Override `computed_optional_required` (`path` + `value`: `computed`/`computed_optional`/`optional`/`required`).                                                                                            |
 | `renames[]`              | list     | Rename a colliding nested leaf (`path` → `to`), applied resource-side and at `items.<path>`. Leaf type unchanged.                                                                                          |
 | `synthetic_attributes[]` | list     | Provider-only attrs absent from the OAS (`path`, `type`, `value`, `element_type` for lists, `description`, `deprecation_message`, recursive `attributes`). Re-added resource-side before all other passes. |
+| =======                  |
+| Field                    | Type     | Meaning                                                                                                                                                                                                    |
+| ---                      | ---      | ---                                                                                                                                                                                                        |
+| `requires_replace`       | []string | Top-level attributes that force replacement (sugar for a `plan_modifiers` `requires_replace`).                                                                                                             |
+| `plan_modifiers[]`       | list     | `path` + `kind` (`requires_replace`, `requires_replace_if_configured`, `use_state_for_unknown`, `requires_replace_if`); the predicate form adds `func` + `description`/`description_markdown`.             |
+| `validators[]`           | list     | Non-OAS validators: `path`, `schema_definition` (full Go expr), `imports`. Do **not** list OAS-derived validators.                                                                                         |
+| `defaults[]`             | list     | Non-OAS defaults: `path` plus either `static` (typed against the attribute) or, for sets, `schema_definition` (full Go expr) + `imports`.                                                                  |
+| `clear_defaults`         | []string | Inverse of `defaults`: drop the OAS-emitted default on these paths.                                                                                                                                        |
+| `clear_validators`       | []string | Drop all validators on these paths.                                                                                                                                                                        |
+| `descriptions[]`         | list     | Override an OAS-derived attribute's `description` (`path` + `value`) — the only place to reword an OAS attribute reproducibly.                                                                             |
+| `sets`                   | []string | Convert `list`/`list_nested` to `set`/`set_nested` (order-insensitive collections). `tags` is automatic — don't list it.                                                                                   |
+| `optionality[]`          | list     | Override `computed_optional_required` (`path` + `value`: `computed`/`computed_optional`/`optional`/`required`).                                                                                            |
+| `renames[]`              | list     | Rename a colliding nested leaf (`path` → `to`), applied resource-side and at `items.<path>`. Leaf type unchanged.                                                                                          |
+| `synthetic_attributes[]` | list     | Provider-only attrs absent from the OAS (`path`, `type`, `value`, `element_type` for lists, `description`, `deprecation_message`, recursive `attributes`). Re-added resource-side before all other passes. |
+
+> > > > > > > 5fc2c31b (feat: add taint on node pool)
 
 > Descriptions otherwise come from the OAS: there is deliberately no general
 > `descriptions:` knob beyond the reproducibility cases above. Fix wording

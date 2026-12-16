@@ -26,7 +26,7 @@
 //     validators), for OAS enums the provider deliberately does not enforce.
 //   - descriptions:   SET an attribute's description, for user-facing fields the
 //     provider deliberately rewords away from the OAS text.
-//   - defaults:       SET the static default (only non-OAS defaults are declared).
+//   - defaults:       SET the static or custom default (only non-OAS defaults are declared).
 //
 // Sets and optionality run first so plan modifiers/validators see the final type
 // and the declared optionality is preserved. clear_validators runs after
@@ -94,6 +94,8 @@ var (
 	// errStaticDefaultUnsupported is returned when a static default is requested
 	// for an unsupported attribute type.
 	errStaticDefaultUnsupported = errors.New("static default not supported for this attribute type")
+	errCustomDefaultUnsupported = errors.New("schema_definition default not supported for this attribute type")
+	errDefaultBothForms         = errors.New("default needs exactly one of static or schema_definition")
 	// errIntStaticMismatch is returned when an int64 default has the wrong static
 	// type.
 	errIntStaticMismatch = errors.New("int64 attribute needs an integer static")
@@ -134,8 +136,10 @@ type validatorSpec struct {
 }
 
 type defaultSpec struct {
-	Path   string `yaml:"path"`
-	Static any    `yaml:"static"`
+	Path             string   `yaml:"path"`
+	Static           any      `yaml:"static"`
+	SchemaDefinition string   `yaml:"schema_definition"`
+	Imports          []string `yaml:"imports"`
 }
 
 type optionalitySpec struct {
@@ -1204,9 +1208,26 @@ func listToSetValidators(in schema.ListValidators) schema.SetValidators {
 	}
 	out := make(schema.SetValidators, len(in))
 	for i, v := range in {
-		out[i] = schema.SetValidator(v)
+		out[i] = schema.SetValidator(listToSetCustomValidator(v))
 	}
 	return out
+}
+
+func listToSetCustomValidator(v schema.ListValidator) schema.ListValidator {
+	if v.Custom == nil {
+		return v
+	}
+	imports := make([]code.Import, len(v.Custom.Imports))
+	for i, imp := range v.Custom.Imports {
+		if strings.HasSuffix(imp.Path, "/terraform-plugin-framework-validators/listvalidator") {
+			imp.Path = strings.TrimSuffix(imp.Path, "/listvalidator") + "/setvalidator"
+		}
+		imports[i] = imp
+	}
+	return schema.ListValidator{Custom: &schema.CustomValidator{
+		Imports:          imports,
+		SchemaDefinition: strings.ReplaceAll(v.Custom.SchemaDefinition, "listvalidator.", "setvalidator."),
+	}}
 }
 
 // ── optionality (computed_optional_required) ────────────────────────
@@ -1907,10 +1928,36 @@ func injectDefaults(res *resource.Resource, resName string, specs []defaultSpec)
 		if attr == nil {
 			fail("default path %q not found in resource %q schema", d.Path, resName)
 		}
-		if err := setDefault(attr, d.Static); err != nil {
+		var err error
+		switch {
+		case (d.Static == nil) == (d.SchemaDefinition == ""):
+			err = errDefaultBothForms
+		case d.SchemaDefinition != "":
+			err = setCustomDefault(attr, d.SchemaDefinition, d.Imports)
+		default:
+			err = setDefault(attr, d.Static)
+		}
+		if err != nil {
 			fail("default on %q in resource %q: %v", d.Path, resName, err)
 		}
 	}
+}
+
+func setCustomDefault(a *resource.Attribute, def string, importPaths []string) error {
+	imports := make([]code.Import, 0, len(importPaths))
+	for _, p := range importPaths {
+		imports = append(imports, code.Import{Path: p})
+	}
+	cd := &schema.CustomDefault{Imports: imports, SchemaDefinition: def}
+	switch {
+	case a.Set != nil:
+		a.Set.Default = &schema.SetDefault{Custom: cd}
+	case a.SetNested != nil:
+		a.SetNested.Default = &schema.SetDefault{Custom: cd}
+	default:
+		return errCustomDefaultUnsupported
+	}
+	return nil
 }
 
 func setDefault(a *resource.Attribute, static any) error {

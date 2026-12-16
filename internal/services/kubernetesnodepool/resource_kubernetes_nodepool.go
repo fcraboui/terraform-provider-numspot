@@ -68,7 +68,7 @@ func (r *kubernetesNodepoolResource) Create(ctx context.Context, request resourc
 	numspotKubernetesNodepool, err := core.CreateKubernetesNodePool(
 		ctx,
 		r.Provider,
-		deserializeCreateKubernetesNodePoolRequest(&plan),
+		deserializeCreateKubernetesNodePoolRequest(ctx, &plan, &response.Diagnostics),
 		plan.ClusterId.ValueString(),
 		createTimeout(&plan),
 	)
@@ -192,13 +192,16 @@ func serializeKubernetesNodePool(
 		ReplicasAvailable: utils.FromIntToTfInt64(http.ReplicasAvailable),
 		RootDisk:          serializeRootDisk(ctx, &http.RootDisk, diags),
 		Status:            serializeStatu(ctx, &http.Status, diags),
+		Taints:            utils.GenericSetToTfSetValue(ctx, serializeTaint, http.Taints, diags),
 		VmId:              types.StringPointerValue(http.VmId),
 		VmState:           types.StringPointerValue(http.VmState),
 	}
 }
 
 func deserializeCreateKubernetesNodePoolRequest(
+	ctx context.Context,
 	tf *resource_kubernetes_nodepool.KubernetesNodepoolModel,
+	diags *diag.Diagnostics,
 ) *api.CreateKubernetesNodePoolJSONRequestBody {
 	return &api.CreateKubernetesNodePoolJSONRequestBody{
 		Autoscaling:      deserializeAutoscaling(tf.Autoscaling),
@@ -207,6 +210,7 @@ func deserializeCreateKubernetesNodePoolRequest(
 		NodeProfile:      api.NodeProfiles(tf.NodeProfile.ValueString()),
 		Replicas:         utils.FromTfInt64ToIntPtr(tf.Replicas),
 		RootDisk:         deserializeRootDisk(tf.RootDisk),
+		Taints:           createTaintsBody(ctx, tf.Taints, diags),
 	}
 }
 
@@ -239,6 +243,16 @@ func serializeStatu(ctx context.Context, item *api.KubernetesStatus, diags *diag
 		"message": types.StringValue(item.Message),
 		"reason":  types.StringPointerValue((*string)(item.Reason)),
 		"state":   types.StringValue(string(item.State)),
+	})
+	diags.Append(d...)
+	return value
+}
+
+func serializeTaint(ctx context.Context, item *api.KubernetesTaint, diags *diag.Diagnostics) resource_kubernetes_nodepool.TaintsValue {
+	value, d := resource_kubernetes_nodepool.NewTaintsValue(resource_kubernetes_nodepool.TaintsValue{}.AttributeTypes(ctx), map[string]attr.Value{
+		"effect": types.StringValue(string(item.Effect)),
+		"key":    types.StringValue(item.Key),
+		"value":  types.StringPointerValue(item.Value),
 	})
 	diags.Append(d...)
 	return value

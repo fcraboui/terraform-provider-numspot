@@ -1,9 +1,15 @@
 package kubernetesnodepool
 
 import (
+	"context"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/numspot/terraform-provider-numspot/v2/internal/sdk/api"
 	"github.com/numspot/terraform-provider-numspot/v2/internal/services/kubernetesnodepool/resource_kubernetes_nodepool"
+	"github.com/numspot/terraform-provider-numspot/v2/internal/utils"
 )
 
 // createTimeout extracts the optional create timeout from the synthetic
@@ -20,4 +26,18 @@ func createTimeout(plan *resource_kubernetes_nodepool.KubernetesNodepoolModel) *
 		return nil
 	}
 	return &d
+}
+
+func createTaintsBody(ctx context.Context, taints types.Set, diags *diag.Diagnostics) *[]api.KubernetesTaint {
+	items := utils.TfSetToGenericList(func(t resource_kubernetes_nodepool.TaintsValue) api.KubernetesTaint {
+		return api.KubernetesTaint{
+			Effect: api.KubernetesTaintEffect(t.Effect.ValueString()),
+			Key:    t.Key.ValueString(),
+			Value:  t.Value.ValueStringPointer(),
+		}
+	}, ctx, taints, diags)
+	if len(items) == 0 {
+		return nil
+	}
+	return &items
 }

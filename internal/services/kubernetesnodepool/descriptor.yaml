@@ -57,6 +57,11 @@ preserve_from_state:
   - ClusterId
   - Autoscaling
   - Replicas
+# taints is an order-insensitive list of objects: pin it as a set to avoid
+# phantom diffs on element ordering. The read payload always echoes it (empty
+# array when none), so no preserve_from_state is needed.
+sets:
+  - taints
 exclude_from_request:
   - ClusterId
   - NodePoolId
@@ -100,6 +105,9 @@ mapping_overrides:
     - tf_field: VmState
       expression: types.StringPointerValue(http.VmState)
       reason: new read-only machine-observation field (nullable string)
+    - path: taints.effect
+      expression: types.StringValue(string(item.Effect))
+      reason: KubernetesTaintEffect named enum unsupported by the type mapper (nested taints)
     - tf_field: Reason
       expression: types.StringPointerValue((*string)(http.Reason))
       reason: KubernetesStatusReason named enum pointer unsupported by the type mapper (nested status)
@@ -113,6 +121,9 @@ mapping_overrides:
     - tf_field: Reason
       expression: (*api.KubernetesStatusReason)(e.Reason.ValueStringPointer())
       reason: KubernetesStatusReason named enum pointer in nested status
+    - tf_field: Taints
+      expression: createTaintsBody(ctx, tf.Taints, diags)
+      reason: omit taints from the create body when none are configured and surface ElementsAs diagnostics
   datasource:
     # Preserved on the resource (the read no longer echoes the desired count)
     # but still mapped live on the datasource: the DS shows the current
@@ -135,6 +146,9 @@ mapping_overrides:
     - tf_field: VmState
       expression: types.StringPointerValue(item.VmState)
       reason: new read-only machine-observation field (nullable string)
+    - path: taints.effect
+      expression: types.StringValue(string(item.Effect))
+      reason: KubernetesTaintEffect named enum unsupported by the type mapper (nested taints, datasource)
 
 # Re-injected into *_spec.json by cmd/inject-schema-overrides after generate-spec.
 # OAS-bump workaround: `name` refs the new StrictSlugMax63 allOf (see
@@ -198,3 +212,19 @@ plan_modifiers:
     kind: requires_replace_if_configured
   - path: cluster_id
     kind: requires_replace_if_configured
+  # Node pools have no update endpoint: any taints change, including removing
+  # the block (planned as the empty-set default), must recreate the pool.
+  - path: taints
+    kind: requires_replace
+optionality:
+  - path: taints.value
+    value: optional
+defaults:
+  # Without a default, removing the block keeps the prior (computed) taints in
+  # the plan and the pool silently keeps them.
+  - path: taints
+    schema_definition: "setdefault.StaticValue(types.SetValueMust(TaintsValue{}.Type(ctx), []attr.Value{}))"
+    imports:
+      - github.com/hashicorp/terraform-plugin-framework/attr
+      - github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault
+      - github.com/hashicorp/terraform-plugin-framework/types
